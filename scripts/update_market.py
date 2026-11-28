@@ -15,6 +15,10 @@ VCB_URL = 'https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-Tien-ich/KHCN---Lai
 MB_URL = 'https://www.mbbank.com.vn/'
 BIDV_URL = 'https://bidv.com.vn/vn/ca-nhan/cong-cu-tien-ich/lai-suat'
 VCB_API = 'https://www.vietcombank.com.vn/vi-VN/api/interestrates?accountType=Personal'
+ACB_URL = 'https://acb.com.vn/lai-suat-tien-gui'
+STB_URL = 'https://www.sacombank.com.vn/cong-cu/lai-suat.html'
+TCB_PDF = 'https://techcombank.com/content/dam/techcombank/public-site/documents/tcb-bieu-lai-suat-tien-gui-tiet-kiem-tien-gui-co-ky-han-20261024.pdf'
+VPB_PDF = 'https://www.vpbank.com.vn/-/media/vpbank-latest/tai-lieu-bieu-mau/lai-suat-huy-dong/khcn/2026/2.-20261114-Phu-luc-BLS-niem-yet.pdf'
 BIDV_API = 'https://bidv.com.vn/ServicesBIDV/InterestDetailServlet'
 
 
@@ -39,9 +43,9 @@ def read_response(request):
 
 
 def quote(rates, published, verified, label, source, max_exclusive=None):
-    if not (rates.keys() >= {1, 3, 6, 12, 24} and all(0 <= r <= 100 for r in rates.values())):
+    if not (rates.keys() >= {1, 3, 6, 12} and all(0 <= r <= 100 for r in rates.values())):
         raise ValueError('Incomplete or invalid core tenors')
-    if not date(2000, 1, 1) <= date.fromisoformat(published) <= date.fromisoformat(verified):
+    if published is not None and not date(2000, 1, 1) <= date.fromisoformat(published) <= date.fromisoformat(verified):
         raise ValueError('Invalid source date')
     return {'rates': rates, 'date': published, 'verified': verified, 'label': label,
             'source': source, 'maxExclusive': max_exclusive}
@@ -107,6 +111,73 @@ def bank(id_, name, url):
     return {'id': id_, 'name': name, 'url': url, 'quotes': {}}
 
 
+
+def html_text(value):
+    return ' '.join(unescape(re.sub('<[^>]*>', ' ', value)).split())
+
+
+def acb(raw, today):
+    tables = re.findall(r'<table\b.*?</table>', raw, re.I | re.S)
+    table = next(t for t in tables if 'Tiền gửi Online (LCK)' in html_text(t))
+    rows = re.findall(r'<tr\b.*?</tr>', table, re.I | re.S)
+    for row in rows:
+        cells = [html_text(cell) for cell in re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.I | re.S)]
+        if cells and cells[0] == '< 200' and len(cells) == 8:
+            terms = [1, 2, 3, 6, 9, 12]
+            rates = dict(zip(terms, (float(v.replace(',', '.')) for v in cells[2:]), strict=True))
+            return {'online': quote(rates, None, today, ['Online cuối kỳ dưới 200 triệu VND',
+                          'Online, paid at maturity, below VND 200 million'], ACB_URL, 200_000_000)}
+    raise ValueError('Expected online deposit tier missing')
+
+
+# Values transcribed from the dated official schedules. A stored PDF rate is
+# displayed with its effective date and stays outside the current ranking.
+ARCHIVE = {
+    'tcb': ('Techcombank', TCB_PDF, '2026-10-24', {
+        'counter': (1_000_000_000, {1:4.05, 2:4.05, 3:4.35, 6:5.55, 9:5.55, 12:5.75, 18:4.85, 24:4.85, 36:4.85}),
+        'online': (1_000_000_000, {1:4.25, 2:4.25, 3:4.55, 6:6.05, 9:6.05, 12:6.25, 18:5.35, 24:5.35, 36:5.35})}),
+    'vpb': ('VPBank', VPB_PDF, '2026-11-14', {
+        'counter': (1_000_000_000, {1:4.45, 2:4.45, 3:4.65, 6:6.3, 9:6.3, 12:6.4, 18:6.5, 24:6.7, 36:5.8}),
+        'online': (1_000_000_000, {1:4.65, 2:4.65, 3:4.65, 6:6.6, 9:6.6, 12:6.7, 18:7.1, 24:6.9, 36:6.0})}),
+    'stb': ('Sacombank', STB_URL, '2026-10-20', {
+        'counter': (500_000_000, {1:4.5, 2:4.5, 3:4.5, 6:5.7, 9:5.7, 12:5.4, 18:5.5, 24:6.2, 36:6.2}),
+        'online': (50_000_000, {1:4.5, 2:4.5, 3:4.5, 6:6.3, 9:6.3, 12:6.5, 18:6.5, 24:6.7, 36:6.7})})
+}
+
+
+def archive_quotes(bank_id, verified):
+    _, url, published, channels = ARCHIVE[bank_id]
+    quotes = {}
+    for channel, (limit, rates) in channels.items():
+        text = '1 tỷ' if limit == 1_000_000_000 else f'{limit // 1_000_000} triệu'
+        eligible = bank_id == 'stb' and verified is not None
+        quotes[channel] = quote(rates, published, verified or published,
+                               [f'Cuối kỳ dưới {text} VND', f'Paid at maturity, below VND {limit:,}'], url, limit)
+        if not eligible:
+            quotes[channel]['archived'] = True
+    return quotes
+
+
+def sacombank(raw, today):
+    row = next((html_text(row) for row in re.findall(r'<tr\b.*?</tr>', raw, re.I | re.S)
+                if 'Lãi suất huy động dành cho Khách hàng Cá nhân' in html_text(row)), '')
+    published = re.search(r'\b\d{2}/\d{2}/\d{4}\b', row)
+    if not published or bank_date(published.group()) != ARCHIVE['stb'][2]:
+        raise ValueError('Individual schedule changed or could not be confirmed')
+    return archive_quotes('stb', today)
+
+
+def add_banks(dataset):
+    entries = {entry['id']: entry for entry in dataset['banks']}
+    for key, name, url in [('acb','ACB',ACB_URL)] + [(k, v[0], v[1]) for k, v in ARCHIVE.items()]:
+        if key in entries:
+            continue
+        entry = bank(key, name, url)
+        if key in ARCHIVE:
+            entry['quotes'].update(archive_quotes(key, None))
+        dataset['banks'].append(entry)
+
+
 def article(bank_name, vi, en, desc_vi, desc_en, url):
     return {'bank': bank_name, 'title': {'vi': vi, 'en': en}, 'desc': {'vi': desc_vi, 'en': desc_en}, 'url': url}
 
@@ -134,7 +205,7 @@ def initial():
             ]}
 
 
-def record(dataset, bank_id, channel, terms, today):
+def record(dataset, bank_id, channel, terms, today, stamp, published):
     for term, rate in terms.items():
         series = next((s for s in dataset['series'] if
                        (s['bank'], s['channel'], s['term']) == (bank_id, channel, int(term))), None)
@@ -144,6 +215,10 @@ def record(dataset, bank_id, channel, terms, today):
         points = {point['date']: point['rate'] for point in series['points']}
         points[today] = rate
         series['points'] = [{'date': when, 'rate': points[when]} for when in sorted(points)[-366:]]
+        rounds = series.setdefault('rounds', [])
+        if not rounds or rounds[-1]['at'] != stamp:
+            rounds.append({'at': stamp, 'rate': rate, 'published': published})
+            del rounds[:-96]
 
 
 def main():
@@ -154,26 +229,31 @@ def main():
     dataset = json.loads(previous.read_text(encoding='utf-8')) if previous.exists() else initial()
     now = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh'))
     today = now.date().isoformat()
-    sources = {'mb': (MB_URL, None, mb), 'vcb': (VCB_API, None, vcb), 'bidv': (BIDV_API, b'', bidv)}
+    stamp = now.isoformat(timespec='seconds')
+    add_banks(dataset)
+    sources = {'mb': (MB_URL, None, mb), 'vcb': (VCB_API, None, vcb), 'bidv': (BIDV_API, b'', bidv),
+               'acb': (ACB_URL, None, acb), 'stb': (STB_URL, None, sacombank)}
     errors = []
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
         pending = {key: pool.submit(fetch, url, body) for key, (url, body, _) in sources.items()}
         for entry in dataset['banks']:
             key = entry['id']
+            if key not in sources:
+                continue
             try:
                 incoming = sources[key][2](pending[key].result(), today)
                 for channel, current in incoming.items():
                     prior = entry['quotes'].get(channel)
-                    if prior and current['date'] < prior['date']:
+                    if prior and prior['date'] and current['date'] and current['date'] < prior['date']:
                         raise ValueError('Source date moved backwards')
                 entry['quotes'].update(incoming)
                 for channel, current in incoming.items():
-                    record(dataset, key, channel, current['rates'], today)
+                    record(dataset, key, channel, current['rates'], today, stamp, current['date'])
                 print(f'{key}: verified {len(incoming)} channel(s)')
-            except (KeyError, TypeError, ValueError, OSError) as err:
+            except (KeyError, TypeError, ValueError, OSError, StopIteration) as err:
                 print(f'{key}: {err}')
                 errors.append(key)
-    dataset.update(checked=today, checkedAt=now.isoformat(timespec='seconds'), errors=errors)
+    dataset.update(checked=today, checkedAt=stamp, errors=errors)
     out = json.dumps(dataset, ensure_ascii=False, separators=(',', ':'))
     for path, content in [(ROOT / 'data/market.json', out), (ROOT / 'data/banks.js', 'window.bankData = ' + out + ';')]:
         temp = path.with_suffix('.tmp')
