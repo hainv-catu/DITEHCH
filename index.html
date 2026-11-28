@@ -123,7 +123,9 @@
         <div class="intro"><div class="eyebrow" data-t="analysis"></div><h1 data-t="insightsTitle"></h1><p data-t="insightsDesc"></p></div>
         <div class="dashboard"><article class="card panel"><h2 data-t="marketTrend"></h2><p class="muted" data-t="trendDesc"></p>
           <div class="grid three"><label><span data-t="bank"></span><select id="trend-bank"></select></label><label><span data-t="term"></span><select id="trend-term"></select></label><label><span data-t="channel"></span><select id="trend-channel"><option value="counter" data-t="counter"></option><option value="online" data-t="online"></option></select></label></div>
+          <label><span data-t="historyView"></span><select id="trend-view"><option value="rounds" data-t="historyRounds"></option><option value="days" data-t="historyDays"></option></select></label>
           <div id="trend-chart" class="chart trend-chart"></div><p id="trend-observed" class="muted"></p><p class="callout" id="forecast"></p>
+          <div class="table-scroll" id="trend-table"><table><thead><tr><th data-t="observedOn"></th><th data-t="annual"></th><th data-t="rateChange"></th><th data-t="published"></th></tr></thead><tbody id="trend-body"></tbody></table></div>
         </article><form id="withdraw-form" class="card panel"><h2 data-t="withdrawTitle"></h2><p class="muted" data-t="withdrawDesc"></p>
           <div class="grid two"><label><span data-t="principal"></span><input id="w-principal" type="number" min="0" max="1000000000000000" step="any" required></label>
           <label><span data-t="currency"></span><select id="w-currency"></select></label>
