@@ -2,6 +2,15 @@
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const copy = {
+  depositCalendar:['Lịch tính lãi chi tiết','Detailed interest schedule'],
+  period:['Kỳ (tháng)','Period (month)'], periodStart:['Từ ngày','From date'], periodEnd:['Đến ngày','To date'],
+  calendarDays:['Số ngày thực tế','Calendar days'], addedAtEnd:['Góp cuối kỳ','Contribution at end'],
+  closingBalance:['Số dư cuối kỳ','Closing balance'], periodEarned:['Lãi phát sinh trong kỳ','Interest accrued this period'],
+  scheduleActual:['Tính theo số ngày thực tế chia 365.','Uses actual calendar days divided by 365.'],
+  scheduleMonthly:['Mỗi kỳ tính bằng 1/12 năm. Cột số ngày là ngày thực tế để đối chiếu.','Each period counts as 1/12 of a year. The day column shows actual days for reference.'],
+  scheduleBounds:['Tính từ ngày bắt đầu và đến trước ngày kết thúc kỳ. Khoản góp cuối kỳ bắt đầu sinh lãi từ kỳ tiếp theo.','Each period includes its start date and excludes its end date. End-of-period contributions begin earning interest in the following period.'],
+  scheduleAccrued:['Lãi phát sinh là số tính dồn trong kỳ. Ngày ngân hàng thực trả lãi theo điều kiện khoản gửi.','Accrued interest shows what was earned during the period. Payment dates depend on your deposit terms.'],
+
   historyView:['Xem lịch sử theo','History frequency'], historyRounds:['Từng đợt kiểm tra','Each check'], historyDays:['Theo ngày','Daily'],
   observedOn:['Thời điểm ghi nhận','Observed at'], rateChange:['Thay đổi','Change'], archivedRate:['Biểu đã công bố · chưa theo dõi tự động','Published schedule · not automatically tracked'],
   noPublished:['Nguồn không ghi ngày','Source does not specify a date'],
@@ -173,17 +182,52 @@ function chart(id, points, percent = false) {
   canvas.onpointerleave = () => { tooltip.hidden = true; };
 }
 
+function ledgerPeriods() {
+  return ledger.slice(1).map((row, index) => {
+    const prior = ledger[index];
+    return { ...row, from:prior.date, days:Finance.daysBetween(prior.date,row.date), added:row.paid - prior.paid };
+  });
+}
 function renderLedger() {
   const currency = $('currency').value;
-  const rows = expanded || ledger.length <= 7 ? ledger : [...ledger.slice(0, 5), null, ledger.at(-1)];
-  $('schedule-body').replaceChildren(...rows.map(row => {
+  const rate = num('rate');
+  const periods = ledgerPeriods();
+  const compact = periods.length > 24;
+  const rows = !expanded && compact ? [...periods.slice(0, 12), null, periods.at(-1)] : periods;
+  const body = $('schedule-body');
+  const table = body.closest('table');
+  table.setAttribute('aria-label', T('depositCalendar'));
+  const heading = $('schedule-card').querySelector('h2');
+  heading.dataset.t = 'depositCalendar';
+  heading.textContent = T('depositCalendar');
+  const fields = ['period','periodStart','periodEnd','calendarDays','annual','addedAtEnd','periodEarned','interest','closingBalance'];
+  table.tHead.rows[0].replaceChildren(...fields.map(key => {
+    const th = make('th',T(key));
+    th.scope = 'col';
+    return th;
+  }));
+  const dateLabel = new Intl.DateTimeFormat(locale(), {day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
+  const formatDate = value => dateLabel.format(new Date(value + 'T00:00:00Z'));
+  body.replaceChildren(...rows.map(row => {
     const tr = make('tr');
-    const vals = row ? [row.month, localDate(row.date), money(row.paid,currency), money(row.earned,currency), money(row.interest,currency), money(row.balance,currency)] : ['…'];
-    vals.forEach(value => tr.append(make('td', value)));
-    if (!row) tr.firstChild.colSpan = 6;
+    if (!row) {
+      const cell = make('td','…');
+      cell.colSpan = fields.length;
+      tr.append(cell);
+      return tr;
+    }
+    const month = row.date.slice(5,7) + '/' + row.date.slice(0,4);
+    const values = [row.month + ' · ' + month, formatDate(row.from), formatDate(row.date), row.days,
+      nf(rate,2,8) + '%', money(row.added,currency), money(row.earned,currency), money(row.interest,currency), money(row.balance,currency)];
+    values.forEach((value,index) => {
+      const cell = make(index === 0 ? 'th' : 'td',value);
+      if (index === 0) cell.scope = 'row';
+      if (index === 6) cell.style.fontWeight = '700';
+      tr.append(cell);
+    });
     return tr;
   }));
-  $('expand').hidden = ledger.length <= 7;
+  $('expand').hidden = !compact;
   set('expand', T(expanded ? 'collapse' : 'expand'));
 }
 function renderCalc() {
@@ -217,7 +261,7 @@ function renderCalc() {
   set('maturity', T('maturity') + ' · ' + localDate(result.date));
   set('paid', money(result.paid, currency));
   set('total-return', result.paid > 0 ? rateText(result.interest / result.paid * 100) : '—');
-  set('schedule-note', T('scheduleNote') + ' ' + (options.basis === 'actual' ? 'Actual/365' : T('monthBasis')) + '.');
+  set('schedule-note', T(options.basis === 'actual' ? 'scheduleActual' : 'scheduleMonthly') + ' ' + T('scheduleBounds') + ' ' + T('scheduleAccrued'));
   renderLedger();
   chart('growth-chart', ledger.map(row => ({x:row.month, value:row.balance, label:(lang === 'vi' ? 'Th ' : 'M') + row.month})));
 }
@@ -483,10 +527,10 @@ $('bank-amount').addEventListener('input',renderBanks);
 $('expand').addEventListener('click',() => { expanded = !expanded; renderLedger(); });
 $('csv').addEventListener('click',() => {
   if (!$('calc-form').reportValidity()) return;
-  const header = 'month,date,currency,total_contributions,period_interest,cumulative_interest,balance';
+  const header = 'period,from_date,to_date,actual_days,annual_rate_percent,day_count,currency,contribution_at_period_end,period_interest,cumulative_interest,closing_balance';
   const precision = new Intl.NumberFormat(locale(), { style:'currency', currency:$('currency').value }).resolvedOptions().maximumFractionDigits;
-  const lines = ledger.map(row => [row.month,row.date,$('currency').value,
-    ...[row.paid,row.earned,row.interest,row.balance].map(value => value.toFixed(precision))].join(','));
+  const lines = ledgerPeriods().map(row => [row.month,row.from,row.date,row.days,num('rate'),$('basis').value,$('currency').value,
+    ...[row.added,row.earned,row.interest,row.balance].map(value => value.toFixed(precision))].join(','));
   const url = URL.createObjectURL(new Blob([[header,...lines].join('\r\n')], {type:'text/csv;charset=utf-8'}));
   const a = make('a');
   a.href = url; a.download = 'ditech-schedule.csv'; a.click();
