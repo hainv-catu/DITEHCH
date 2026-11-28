@@ -1,17 +1,21 @@
 name: Refresh bank rates and deploy Pages
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '23 1,7,13,19 * * *'
+    - cron: '13,43 * * * *'
+
 concurrency:
   group: ditech-pages
   cancel-in-progress: false
+
 permissions:
   contents: write
   pages: write
   id-token: write
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -19,18 +23,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Refresh and save bank observations
+      - name: Load and refresh bank history
         shell: bash
         run: |
           set -euo pipefail
+          history_branch=fincalc-history
           history_dir="$RUNNER_TEMP/fincalc-history"
-          remote_ref="$(git ls-remote --heads origin refs/heads/fincalc-history)"
+          remote_ref="$(git ls-remote --heads origin "refs/heads/$history_branch")"
           if [[ -n "$remote_ref" ]]; then
-            git fetch --no-tags origin refs/heads/fincalc-history:refs/remotes/origin/fincalc-history
-            git worktree add --detach "$history_dir" origin/fincalc-history
+            git fetch --no-tags origin "refs/heads/$history_branch:refs/remotes/origin/$history_branch"
+            git worktree add --detach "$history_dir" "origin/$history_branch"
           else
             git worktree add --detach "$history_dir" HEAD
-            git -C "$history_dir" switch --orphan fincalc-history
+            git -C "$history_dir" switch --orphan "$history_branch"
           fi
           if [[ -f "$history_dir/market.json" ]]; then
             python3 scripts/update_market.py --previous "$history_dir/market.json"
@@ -40,8 +45,8 @@ jobs:
           cp data/market.json "$history_dir/market.json"
           git -C "$history_dir" add market.json
           if ! git -C "$history_dir" diff --cached --quiet; then
-            git -C "$history_dir" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Store latest bank rate observations'
-            git -C "$history_dir" push origin HEAD:refs/heads/fincalc-history
+            git -C "$history_dir"               -c user.name='github-actions[bot]'               -c user.email='41898282+github-actions[bot]@users.noreply.github.com'               commit -m 'Store latest bank rate observations'
+            git -C "$history_dir" push origin "HEAD:refs/heads/$history_branch"
           fi
       - name: Stage website
         run: |
