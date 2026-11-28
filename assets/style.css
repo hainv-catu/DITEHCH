@@ -139,3 +139,137 @@ footer{display:flex;justify-content:space-between;gap:16px;border-top:1px solid 
 .chart-tooltip{position:absolute;white-space:nowrap;pointer-events:none;background:#153e30;color:#fff;border-radius:6px;padding:4px 7px;font-size:10px;box-shadow:0 2px 8px #13291f28}
 
 .balance-hint{margin:8px 0 0}
+
+/* DITECH visual system */
+:root {
+  --paper: #f7f6f2;
+  --ink: #172e27;
+  --muted: #53665e;
+  --green: #164638;
+  --accent: #27604c;
+  --light: #eaf2eb;
+  --line: #dee5dd;
+  --lime: #dbefb3;
+  --side: 222px;
+}
+body { font-size: 15px; }
+.sidebar {
+  background: #fcfbf7;
+  padding-top: 30px;
+}
+.brand {
+  gap: 12px;
+  font-size: 24px;
+  margin-bottom: 43px;
+  letter-spacing: -.065em;
+}
+.brand-mark {
+  background: #174738;
+  border-radius: 9px 9px 9px 3px;
+  box-shadow: 0 4px 10px #17473825;
+}
+.sidebar nav a {
+  font-size: 13px;
+  min-height: 43px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.sidebar nav a[aria-current="page"] { box-shadow: inset 3px 0 #387a5d; }
+.topbar { background: #fcfbf7; }
+main { padding-top: 38px; }
+.intro {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-bottom: 24px;
+  padding: clamp(22px, 3.6vw, 42px);
+  border-radius: 20px;
+  border: 1px solid #d9e5d8;
+  background: #eaf1e8;
+}
+.intro::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -90px -30px -85px 52%;
+  opacity: .55;
+  background:
+    radial-gradient(ellipse at 78% 57%, #fff9, transparent 65%),
+    repeating-radial-gradient(ellipse at 73% 56%, transparent 0 14px, #739a7c55 15px 16px, transparent 17px 24px);
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+  pointer-events: none;
+}
+.intro .eyebrow { letter-spacing: .13em; }
+.intro h1 { max-width: 19ch; margin-block: 7px 12px; }
+.intro p { max-width: 62ch; }
+.dashboard { gap: 20px; }
+.card,.balance-card { border-radius: 16px; }
+.card { box-shadow: 0 3px 14px #1b352308; }
+.config,.panel,.chart-card,.table-card { padding: clamp(16px, 2.1vw, 26px); }
+.result-stack { gap: 14px; }
+.balance-card { background: #143e32; }
+.balance-card::before {
+  width: 355px;
+  height: 278px;
+  right: -108px;
+  top: -93px;
+  transform: rotate(-24deg);
+  background: repeating-radial-gradient(ellipse at center, transparent 0 11px, #c8e2a52a 12px 13px, transparent 14px 20px);
+}
+.balance-amount,.goal-result { margin-top: 10px; }
+.balance-stats { border-top-color: #e9f3dc38; }
+.balance-meta { font-size: 12px; }
+.muted { font-size: 13px; }
+.config label,.panel label,.filters label { font-size: 13px; }
+input,select,.input-unit { background-color: #fafbf8; }
+input,select,.input-unit,.primary,.secondary,.icon-button {
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.input-unit:focus-within { border-color: #438368; box-shadow: 0 0 0 3px #43836820; }
+.primary i { transition: transform 180ms ease-out; }
+.primary:hover i,.primary:focus-visible i { transform: translateX(3px); }
+.primary:active,.secondary:active { box-shadow: inset 0 0 0 2px #52736240; }
+.icon-button:hover { background: var(--light); }
+.table-scroll { border: 1px solid var(--line); border-radius: 11px; }
+thead th { background: #edf2eb; font-size: 12px; }
+tbody tr:nth-child(even) { background: #f7f9f5; }
+tbody tr:hover { background: #ecf3e9; }
+tbody th[scope="row"] { background: none; }
+tbody tr:last-child th { border-bottom: 0; }
+#schedule-body td:nth-child(7) { color: var(--accent); }
+#schedule-note { max-width: 77ch; }
+.bank-card,.news-card { border-top: 2px solid #b4ccb7; }
+.bank-card strong { font-variant-numeric: tabular-nums; }
+
+@keyframes ditech-enter {
+  from { opacity: .5; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ditech-lines {
+  from { opacity: .2; transform: translateX(12px); }
+  to { opacity: .55; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page:not([hidden]) > .intro,.page:not([hidden]) > .dashboard,.notice-panel:not([hidden]) {
+    animation: ditech-enter 260ms ease-out both;
+  }
+  .page:not([hidden]) > .intro::after { animation: ditech-lines 600ms ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { transition-duration: 0s !important; animation: none !important; }
+}
+@media (max-width: 1130px) {
+  :root { --side: 204px; }
+  .dashboard { gap: 13px; }
+}
+@media (max-width: 880px) {
+  .sidebar { padding-top: 10px; }
+  .brand { margin-bottom: 8px; font-size: 20px; }
+  .sidebar nav a { min-height: 35px; font-size: 12px; }
+  main { padding-top: 18px; }
+}
+@media (max-width: 660px) {
+  .intro { margin-bottom: 16px; border-radius: 15px; }
+  .intro p { font-size: 14px; }
+  .intro::after { opacity: .22; inset-inline-start: 42%; animation: none !important; }
+  .card,.balance-card { border-radius: 13px; }
+}
