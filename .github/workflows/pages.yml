@@ -1,0 +1,64 @@
+name: Refresh bank rates and deploy Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 1,7,13,19 * * *'
+concurrency:
+  group: ditech-pages
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Refresh and save bank observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          history_dir="$RUNNER_TEMP/fincalc-history"
+          remote_ref="$(git ls-remote --heads origin refs/heads/fincalc-history)"
+          if [[ -n "$remote_ref" ]]; then
+            git fetch --no-tags origin refs/heads/fincalc-history:refs/remotes/origin/fincalc-history
+            git worktree add --detach "$history_dir" origin/fincalc-history
+          else
+            git worktree add --detach "$history_dir" HEAD
+            git -C "$history_dir" switch --orphan fincalc-history
+          fi
+          if [[ -f "$history_dir/market.json" ]]; then
+            python3 scripts/update_market.py --previous "$history_dir/market.json"
+          else
+            python3 scripts/update_market.py
+          fi
+          cp data/market.json "$history_dir/market.json"
+          git -C "$history_dir" add market.json
+          if ! git -C "$history_dir" diff --cached --quiet; then
+            git -C "$history_dir" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Store latest bank rate observations'
+            git -C "$history_dir" push origin HEAD:refs/heads/fincalc-history
+          fi
+      - name: Stage website
+        run: |
+          mkdir -p public
+          touch public/.nojekyll
+          cp index.html public/
+          cp -R assets data public/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
