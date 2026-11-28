@@ -2,6 +2,9 @@
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const copy = {
+  historyView:['Xem lịch sử theo','History frequency'], historyRounds:['Từng đợt kiểm tra','Each check'], historyDays:['Theo ngày','Daily'],
+  observedOn:['Thời điểm ghi nhận','Observed at'], rateChange:['Thay đổi','Change'], archivedRate:['Biểu đã công bố · chưa theo dõi tự động','Published schedule · not automatically tracked'],
+  noPublished:['Nguồn không ghi ngày','Source does not specify a date'],
   workspace:['Công cụ tài chính','Finance tools'], calculator:['Tính lãi tiết kiệm','Savings calculator'], goals:['Mục tiêu tích lũy','Savings goals'], rates:['Lãi suất ngân hàng','Bank rates'], fx:['Quy đổi tiền tệ','Currency converter'], insights:['Phân tích & dự báo','Insights & forecast'], news:['Tin ngân hàng','Bank news'],
   toolkit:['Công cụ tiết kiệm','Savings tools'], alerts:['Thông báo lãi suất','Rate alerts'],
   calcTitle:['Tính lãi tiết kiệm','Savings calculator'], calcDesc:['Ước tính tiền lãi, số dư đáo hạn và dòng tiền theo từng tháng.','Estimate interest, maturity value and month-by-month cash flow.'],
@@ -162,7 +165,7 @@ function chart(id, points, percent = false) {
     const target = event.clientX - canvas.getBoundingClientRect().left;
     const point = points.reduce((best, item) => Math.abs(target - x(item)) < Math.abs(target - x(best)) ? item : best);
     const display = percent ? rateText(point.value) : money(point.value, $('currency').value);
-    tooltip.textContent = point.label + ' · ' + display;
+    tooltip.textContent = (point.when || point.label) + ' · ' + display;
     tooltip.hidden = false;
     tooltip.style.left = Math.max(0, Math.min(w - tooltip.offsetWidth, x(point) - tooltip.offsetWidth / 2)) + 'px';
     tooltip.style.top = Math.max(0, y(point.value) - 30) + 'px';
@@ -193,7 +196,7 @@ function renderCalc() {
     num('term') === pickedQuote.term && currency === 'VND' && $('basis').value === 'actual' &&
     num('contribution') === 0 && (!pickedQuote.maxExclusive || num('principal') < pickedQuote.maxExclusive);
   $('calc-rate-source').replaceChildren(matched ?
-    link(pickedQuote.source, pickedQuote.bank + ' · ' + localDate(pickedQuote.date) + ' ↗') :
+    link(pickedQuote.source, pickedQuote.bank + ' · ' + (pickedQuote.date ? localDate(pickedQuote.date) : T('verified') + ' ' + localDate(pickedQuote.verified)) + ' ↗') :
     make('a', T('pickBank')));
   if (!matched) $('calc-rate-source').firstChild.href = '#rates';
   $('calc-hint').hidden = valid;
@@ -272,7 +275,7 @@ function renderBanks() {
     const rate = quote?.rates[term];
     const age = quote ? Finance.daysBetween(quote.verified,today) : Infinity;
     const matches = validAmount && (!quote?.maxExclusive || amount < quote.maxExclusive);
-    return { bank, quote, rate, eligible:Number.isFinite(rate) && matches && age >= 0 && age <= 7, age, matches };
+    return { bank, quote, rate, eligible:Number.isFinite(rate) && !quote?.archived && matches && age >= 0 && age <= 7, age, matches };
   });
   const sorted = list.filter(obj => Number.isFinite(obj.rate)).sort((a,b) => a.rate - b.rate);
   const ranked = sorted.filter(obj => obj.eligible);
@@ -282,7 +285,7 @@ function renderBanks() {
     ranked.filter(obj => obj.rate === high.rate).map(obj => obj.bank.name).join(', ') + ' ' + rateText(high.rate) + ' / ' +
     T('lowestRate') + ' · ' + ranked.filter(obj => obj.rate === low.rate).map(obj => obj.bank.name).join(', ') + ' ' + rateText(low.rate));
   set('bank-status', (liveData.checked ? T('latestCheck') + ' · ' + (liveData.checkedAt ? localTimestamp(liveData.checkedAt) : localDate(liveData.checked)) + '. ' : '') +
-    (bankOffline ? T('offline') : '') + (liveData.errors?.length ? ' ' + T('sourceUnavailable') : ''));
+    (bankOffline ? T('offline') : '') + (liveData.errors?.length ? ' ' + T('sourceUnavailable') + ' (' + liveData.banks.filter(bank => liveData.errors.includes(bank.id)).map(bank => bank.name).join(', ') + ')' : ''));
   $('bank-overview').replaceChildren(...list.map(({bank,rate}) => {
     const card = make('article', null, 'card bank-card');
     card.append(make('span',bank.name,'bank-tag'), make('strong',Number.isFinite(rate) ? rateText(rate) : '—'), link(bank.url,T('official') + ' ↗'));
@@ -296,9 +299,9 @@ function renderBanks() {
     name.append(make('strong', bank.name), make('div', quote?.label[lang] || T(channel), 'bank-tag'));
     const source = make('td');
     source.append(link(quote?.source || bank.url, T('official') + ' ↗'));
-    const date = make('td', quote ? localDate(quote.date) : '—');
-    if (quote) date.append(make('div', T('verified') + ' ' + localDate(quote.verified), 'bank-tag'));
-    if (Number.isFinite(rate) && !eligible) date.append(make('div',T(validAmount && !matches ? 'outsideTier' : age > 7 ? 'old' : 'notRanked'),'bank-tag'));
+    const date = make('td', quote?.date ? localDate(quote.date) : quote ? T('noPublished') : '—');
+    if (quote) date.append(make('div', quote.archived ? T('archivedRate') : T('verified') + ' ' + localDate(quote.verified), 'bank-tag'));
+    if (Number.isFinite(rate) && !eligible && !quote.archived) date.append(make('div',T(validAmount && !matches ? 'outsideTier' : age > 7 ? 'old' : 'notRanked'),'bank-tag'));
     const action = make('td');
     if (Number.isFinite(rate) && eligible) {
       const button = make('button', T('applyRate'), 'secondary');
@@ -376,14 +379,33 @@ function renderTrend() {
   const bank = $('trend-bank').value;
   const term = Number($('trend-term').value);
   const channel = $('trend-channel').value;
-  const points = liveData.series.find(item => item.bank === bank && item.term === term && item.channel === channel)?.points || [];
+  const series = liveData.series.find(item => item.bank === bank && item.term === term && item.channel === channel);
+  const points = series?.points || [];
+  const rounds = series?.rounds || [];
+  const intraday = $('trend-view')?.value === 'rounds' && rounds.length > 0;
+  const observations = intraday ? rounds : points;
+  const rows = observations.map((point, index) => {
+    const prior = observations[index - 1];
+    const delta = prior ? point.rate - prior.rate : null;
+    return { x:Date.parse(point.at || point.date), value:point.rate, label:point.at ? localTimestamp(point.at).replace(' (UTC+7)','') : point.date.slice(5),
+      when:point.at ? localTimestamp(point.at) : localDate(point.date), published:point.published, delta };
+  });
+  if ($('trend-body')) {
+    $('trend-table').hidden = !rows.length;
+    $('trend-body').replaceChildren(...rows.slice(-24).reverse().map(row => {
+      const tr = make('tr');
+      const change = row.delta === null ? '—' : (row.delta > 0 ? '+' : '') + nf(row.delta,2) + ' ' + T('pp');
+      tr.append(make('td',row.when), make('td',rateText(row.value)), make('td',change),
+        make('td',row.published ? localDate(row.published) : '—'));
+      return tr;
+    }));
+  }
   const latest = points.at(-1);
   set('trend-observed', latest ? T('observations') + ' · ' + points.length + ' / ' + T('timeCoverage') + ' · ' +
     Finance.daysBetween(points[0].date, latest.date) + ' / ' + T('lastObserved') + ' · ' +
     rateText(latest.rate) + ' (' + localDate(latest.date) + ')' : '');
   const model = Finance.forecast(points);
-  const first = points[0]?.date;
-  chart('trend-chart', points.map(point => ({ x:Finance.daysBetween(first,point.date), value:point.rate, label:point.date.slice(5) })), true);
+  chart('trend-chart', rows.map(row => ({ ...row, label:intraday ? new Intl.DateTimeFormat(locale(), {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(row.x) : row.label })), true);
   const forecastDate = points.length ? new Date(Date.parse(points.at(-1).date + 'T00:00:00Z') + 30 * 86400000).toISOString().slice(0,10) : null;
   set('forecast', !model ? T('noForecast') : T('forecast30') + ' (' + localDate(forecastDate) + ') · ' + rateText(model.rate) +
     ' · ' + T('modelError') + ' (' + model.tests + ') ' + nf(model.mae,2) + ' ' + T('pp') + ' / ' +
@@ -457,7 +479,7 @@ for (const [id, render] of [['calc-form',renderCalc],['goal-form',renderGoal],['
 }
 $('bank-amount').addEventListener('input',renderBanks);
 ['bank-term','bank-channel','bank-sort'].forEach(id => $(id).addEventListener('change',renderBanks));
-['trend-bank','trend-term','trend-channel'].forEach(id => $(id).addEventListener('change',renderTrend));
+['trend-bank','trend-term','trend-channel','trend-view'].forEach(id => $(id)?.addEventListener('change',renderTrend));
 $('expand').addEventListener('click',() => { expanded = !expanded; renderLedger(); });
 $('csv').addEventListener('click',() => {
   if (!$('calc-form').reportValidity()) return;
@@ -492,7 +514,7 @@ renderAll();
 if (location.protocol !== 'file:') {
   refreshBanks();
   window.setInterval(() => {
-    refreshBanks();
-    if (activePage === 'fx') loadFX();
-  },300000);
+    if (!document.hidden) refreshBanks();
+    if (activePage === 'fx' && !document.hidden) loadFX();
+  },60000);
 }
