@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5ef">
+  <meta name="description" content="DITECH · Công cụ tính lãi tiết kiệm và theo dõi lãi suất ngân hàng.">
+  <title>DITECH</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/finance.js"></script>
+  <script defer src="data/banks.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#calculator"><span class="brand-mark" data-icon="logo"></span><span>DITECH</span></a>
+    <div class="nav-label" data-t="workspace"></div>
+    <nav aria-label="DITECH">
+      <a href="#calculator" data-page="calculator"><i data-icon="calc"></i><span data-t="calculator"></span></a>
+      <a href="#goals" data-page="goals"><i data-icon="target"></i><span data-t="goals"></span></a>
+      <a href="#rates" data-page="rates"><i data-icon="bank"></i><span data-t="rates"></span></a>
+      <a href="#fx" data-page="fx"><i data-icon="swap"></i><span data-t="fx"></span></a>
+      <a href="#insights" data-page="insights"><i data-icon="trend"></i><span data-t="insights"></span></a>
+      <a href="#news" data-page="news"><i data-icon="news"></i><span data-t="news"></span></a>
+    </nav>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span class="crumb"><span data-t="workspace"></span><span class="slash">/</span><strong id="where"></strong></span>
+      <div class="top-actions">
+        <button class="icon-button notice" id="notice-button" type="button" aria-controls="notice-panel" aria-expanded="false" data-icon="bell" data-label="alerts"></button>
+        <div class="language" role="group" aria-label="Language"><button type="button" data-lang="vi">VI</button><button type="button" data-lang="en">EN</button></div>
+        <aside id="notice-panel" class="notice-panel" hidden><h2 data-t="alerts"></h2><div id="notice-content" aria-live="polite"></div></aside>
+      </div>
+    </header>
+    <main>
+      <section id="calculator" class="page">
+        <div class="intro"><div class="eyebrow" data-t="toolkit"></div><h1 data-t="calcTitle"></h1><p data-t="calcDesc"></p></div>
+        <div class="dashboard">
+          <form id="calc-form" class="card config">
+            <div class="heading-line"><div class="mini-icon" data-icon="sliders"></div><div><h2 data-t="depositSetup"></h2><p class="muted" data-t="depositSetupDesc"></p></div></div>
+            <div class="segmented" aria-label="Interest method"><button type="button" data-mode="simple" data-t="simple"></button><button type="button" data-mode="compound" data-t="compound"></button></div>
+            <label><span data-t="principal"></span><span class="input-unit"><input id="principal" type="number" min="0" max="1000000000000000" step="any" required><select id="currency" data-label="currency"></select></span></label>
+            <div class="grid two">
+              <label><span data-t="annual"></span><span class="input-unit"><input id="rate" type="number" min="0" max="100" step="any" required><span>%</span></span></label>
+              <label><span data-t="term"></span><span class="input-unit"><input id="term" type="number" min="1" max="600" step="1" value="12" required><span data-t="months"></span></span></label>
+            </div>
+            <div class="chips" aria-label="Term shortcuts"><button type="button" data-term="3">3</button><button type="button" data-term="6">6</button><button type="button" data-term="12">12</button><button type="button" data-term="24">24</button><button type="button" data-term="36">36</button></div>
+            <div class="grid two">
+              <label><span data-t="start"></span><input id="start" type="date" min="1900-01-01" max="2200-12-31" required></label>
+              <label id="frequency-wrap"><span data-t="frequency"></span><select id="frequency"><option value="12" data-t="monthly"></option><option value="4" data-t="quarterly"></option><option value="2" data-t="semiannual"></option><option value="1" data-t="yearly"></option></select></label>
+            </div>
+            <details><summary data-t="advanced"></summary><div class="grid two">
+              <label><span data-t="contribution"></span><input id="contribution" type="number" min="0" max="1000000000000000" step="any" value="0" required></label>
+              <label><span data-t="basis"></span><select id="basis"><option value="months" data-t="monthBasis"></option><option value="actual">Actual/365</option></select></label>
+            </div></details>
+            <p id="calc-rate-source" class="fine"></p>
+            <button class="primary full" type="submit"><span data-t="calculate"></span><i data-icon="arrow"></i></button>
+          </form>
+          <div class="result-stack">
+            <article class="balance-card" aria-live="polite">
+              <div class="balance-top"><span data-t="maturityValue"></span><i data-icon="wallet"></i></div>
+              <div class="balance-amount"><strong id="balance">—</strong><span id="balance-currency"></span></div>
+              <p class="balance-hint" id="calc-hint" data-t="calcHint"></p><div class="balance-meta" id="calc-meta" hidden><span class="interest-pill"><i data-icon="trend"></i><span id="interest"></span></span><span id="maturity"></span></div>
+              <div class="balance-stats" id="calc-stats" hidden><div><span data-t="paid"></span><strong id="paid"></strong></div><div><span data-t="totalReturn"></span><strong id="total-return"></strong></div></div>
+            </article>
+            <article class="card chart-card">
+              <div class="row-between"><div><h2 data-t="growth"></h2><p class="muted" data-t="growthDesc"></p></div><span class="chart-key"><i></i><span data-t="balance"></span></span></div>
+              <div id="growth-chart" class="chart"></div>
+            </article>
+          </div>
+        </div>
+        <article class="card table-card" id="schedule-card" hidden>
+          <div class="row-between"><div><h2 data-t="schedule"></h2><p id="schedule-note" class="muted"></p></div><div class="inline-actions"><button type="button" id="expand" class="secondary"></button><button type="button" id="csv" class="secondary"><i data-icon="download"></i> CSV</button></div></div>
+          <div class="table-scroll"><table><thead><tr><th data-t="month"></th><th data-t="date"></th><th data-t="paid"></th><th data-t="periodInterest"></th><th data-t="interest"></th><th data-t="balance"></th></tr></thead><tbody id="schedule-body"></tbody></table></div>
+        </article>
+      </section>
+      <section id="goals" class="page" hidden>
+        <div class="intro"><div class="eyebrow" data-t="planning"></div><h1 data-t="goalsTitle"></h1><p data-t="goalsDesc"></p></div>
+        <div class="dashboard"><form class="card panel" id="goal-form">
+          <h2 data-t="goalInputs"></h2><p class="muted" data-t="goalInputsDesc"></p>
+          <div class="grid two">
+            <label><span data-t="target"></span><input id="target" type="number" min="1" max="1000000000000000" step="any" required></label>
+            <label><span data-t="principal"></span><input id="goal-principal" type="number" value="0" min="0" max="1000000000000000" step="any" required></label>
+            <label><span data-t="contribution"></span><input id="goal-monthly" type="number" value="0" min="0" max="1000000000000000" step="any" required></label>
+            <label><span data-t="annual"></span><input id="goal-rate" type="number" min="0" max="100" step="any" required></label>
+            <label><span data-t="term"></span><input id="goal-term" type="number" min="1" max="600" value="24" required></label>
+            <label><span data-t="currency"></span><select id="goal-currency"></select></label>
+            <label><span data-t="start"></span><input id="goal-start" type="date" min="1900-01-01" max="2200-12-31" required></label>
+          </div>
+          <button type="submit" class="primary full"><span data-t="calculate"></span><i data-icon="arrow"></i></button>
+        </form><div class="result-stack">
+          <div class="balance-card"><div class="balance-top"><span data-t="goalEta"></span><i data-icon="target"></i></div><div class="goal-result" id="goal-eta">—</div><p id="goal-date"></p><div class="balance-stats"><div><span data-t="pv"></span><strong id="goal-pv">—</strong></div><div><span data-t="fv"></span><strong id="goal-fv">—</strong></div></div></div>
+          <div class="card panel"><h2 data-t="goalBreakdown"></h2><div class="breakdown-line"><span data-t="paid"></span><strong id="goal-paid">—</strong></div><div class="breakdown-line"><span data-t="interest"></span><strong id="goal-interest">—</strong></div></div>
+        </div></div>
+      </section>
+      <section id="rates" class="page" hidden>
+        <div class="intro"><div class="eyebrow" data-t="market"></div><h1 data-t="ratesTitle"></h1><p data-t="ratesDesc"></p></div>
+        <div id="bank-overview" class="bank-overview"></div>
+        <article class="card table-card">
+          <div class="row-between"><div><h2 data-t="compare"></h2><p class="muted" id="bank-status"></p></div><button id="refresh" type="button" class="secondary"><i data-icon="refresh"></i><span data-t="refresh"></span></button></div>
+          <div class="grid four filters">
+            <label><span data-t="term"></span><select id="bank-term"></select></label>
+            <label><span data-t="channel"></span><select id="bank-channel"><option value="counter" data-t="counter"></option><option value="online" data-t="online"></option></select></label>
+            <label><span data-t="compareAmount"></span><input id="bank-amount" type="number" min="1" step="any" max="1000000000000000" required></label>
+            <label><span data-t="sort"></span><select id="bank-sort"><option value="high" data-t="highest"></option><option value="low" data-t="lowest"></option></select></label>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th data-t="bank"></th><th data-t="annual"></th><th data-t="published"></th><th data-t="source"></th><th data-t="action"></th></tr></thead><tbody id="rate-body"></tbody></table></div>
+          <p id="recommendation" class="callout"></p>
+          <p class="muted fine" data-t="rateNote"></p>
+        </article>
+      </section>
+      <section id="fx" class="page" hidden>
+        <div class="intro"><div class="eyebrow" data-t="market"></div><h1 data-t="fxTitle"></h1><p data-t="fxDesc"></p></div>
+        <div class="dashboard"><form class="card panel" id="fx-form"><h2 data-t="fxInputs"></h2>
+          <label><span data-t="amount"></span><input id="fx-amount" type="number" min="0" max="1000000000000000" step="any" required></label>
+          <div class="fx-grid"><label><span data-t="from"></span><select id="fx-from"></select></label><button id="fx-swap" class="secondary" type="button" data-icon="swap" data-label="swap"></button><label><span data-t="to"></span><select id="fx-to"></select></label></div>
+          <button class="primary full" type="submit"><span data-t="convert"></span><i data-icon="arrow"></i></button>
+          <p class="muted fine"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates by ExchangeRate-API</a></p>
+        </form><article class="balance-card"><div class="balance-top"><span data-t="conversion"></span><i data-icon="swap"></i></div><div class="goal-result" id="fx-result" aria-live="polite">—</div><p id="fx-rate"></p><div class="balance-stats"><div><span data-t="published"></span><strong id="fx-date">—</strong></div></div></article></div>
+      </section>
+      <section id="insights" class="page" hidden>
+        <div class="intro"><div class="eyebrow" data-t="analysis"></div><h1 data-t="insightsTitle"></h1><p data-t="insightsDesc"></p></div>
+        <div class="dashboard"><article class="card panel"><h2 data-t="marketTrend"></h2><p class="muted" data-t="trendDesc"></p>
+          <div class="grid three"><label><span data-t="bank"></span><select id="trend-bank"></select></label><label><span data-t="term"></span><select id="trend-term"></select></label><label><span data-t="channel"></span><select id="trend-channel"><option value="counter" data-t="counter"></option><option value="online" data-t="online"></option></select></label></div>
+          <div id="trend-chart" class="chart trend-chart"></div><p id="trend-observed" class="muted"></p><p class="callout" id="forecast"></p>
+        </article><form id="withdraw-form" class="card panel"><h2 data-t="withdrawTitle"></h2><p class="muted" data-t="withdrawDesc"></p>
+          <div class="grid two"><label><span data-t="principal"></span><input id="w-principal" type="number" min="0" max="1000000000000000" step="any" required></label>
+          <label><span data-t="currency"></span><select id="w-currency"></select></label>
+          <label><span data-t="start"></span><input id="w-start" type="date" required></label>
+          <label><span data-t="maturity"></span><input id="w-maturity" type="date" required></label>
+          <label><span data-t="withdrawDate"></span><input id="w-end" type="date" required></label>
+          <label><span data-t="annual"></span><input id="w-rate" type="number" min="0" max="100" step="any" required></label>
+          <label><span data-t="earlyRate"></span><input id="w-early" type="number" min="0" max="100" step="any" required></label></div>
+          <button type="submit" class="primary full"><span data-t="calculate"></span><i data-icon="arrow"></i></button><div class="callout" id="withdraw-result" aria-live="polite"></div>
+          <a class="fine" href="https://vanban.chinhphu.vn/?classid=2629&docid=211516&pageid=27160" target="_blank" rel="noopener" data-t="withdrawSource"></a>
+        </form></div>
+      </section>
+      <section id="news" class="page" hidden>
+        <div class="intro"><div class="eyebrow" data-t="market"></div><h1 data-t="newsTitle"></h1><p data-t="newsDesc"></p></div>
+        <div id="news-grid" class="news-grid"></div>
+      </section>
+      <footer><span>DITECH</span><span data-t="footer"></span></footer>
+    </main>
+  </div>
+</body>
+</html>
