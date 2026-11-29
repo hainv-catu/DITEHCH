@@ -3,15 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f5ef">
+  <meta name="theme-color" content="#183d32">
   <meta name="description" content="DITECH · Công cụ tính lãi tiết kiệm và theo dõi lãi suất ngân hàng.">
   <title>DITECH</title>
   <link rel="stylesheet" href="assets/style.css?v=20261128-design">
   <script defer src="assets/finance.js"></script>
   <script defer src="data/banks.js"></script>
   <script defer src="assets/app.js?v=20261128-ledger"></script>
+  <link rel="stylesheet" href="assets/scenery.css?v=vn1">
+  <script defer src="assets/scenery.js?v=vn1"></script>
 </head>
 <body>
+  <div class="scenery" aria-hidden="true"></div>
+  <div class="scene-controls" hidden>
+          <span class="scene-dots" aria-hidden="true"></span>
+          <a class="scene-caption" target="_blank" rel="noopener noreferrer"></a>
+          <button type="button" data-scene-play aria-label="Tạm dừng ảnh nền"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path class="pause-icon" d="M5 3h3.5v14H5zm6.5 0H15v14h-3.5z"/><path class="play-icon" d="M5 3v14l12-7z"/></svg></button>
+          <button type="button" data-scene-next aria-label="Đổi ảnh nền"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></button>
+        </div>
   <aside class="sidebar">
     <a class="brand" href="#calculator"><span class="brand-mark" data-icon="logo"></span><span>DITECH</span></a>
     <div class="nav-label" data-t="workspace"></div>
