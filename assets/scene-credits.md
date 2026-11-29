@@ -9,3 +9,10 @@
 | Hoàng thành Huế · Hue Imperial City | Quang Nguyen Vinh | [Pexels 14021268](https://www.pexels.com/photo/entrance-to-the-imperial-city-of-hue-in-vietnam-during-night-time-14021268/) |
 
 DITECH đã cắt khung và nén ảnh thành WebP cho màn hình ngang và dọc. / DITECH cropped and compressed the photographs into landscape and portrait WebP assets. [Pexels License](https://www.pexels.com/license/)
+
+- Cầu Vàng, Đà Nẵng — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/5037910/)
+- Đà Lạt — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/27516725/)
+- Thác Bản Giốc — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/6875004/)
+- Đèo Mã Pí Lèng, Hà Giang — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/30318697/)
+- Đồi cát Mũi Né — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/37331388/)
+- Phú Quốc — [Ảnh gốc trên Pexels](https://www.pexels.com/photo/37033307/)
