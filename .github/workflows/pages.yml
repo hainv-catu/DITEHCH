@@ -38,7 +38,7 @@ jobs:
             git -C "$history_dir" switch --orphan "$history_branch"
           fi
           if [[ -f "$history_dir/market.json" ]]; then
-            python3 scripts/update_market.py --previous "$history_dir/market.json"
+            python3 scripts/update_market.py --previous "$history_dir/market.json" --history-repo "$history_dir"
           else
             python3 scripts/update_market.py
           fi
