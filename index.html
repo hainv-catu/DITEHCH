@@ -9,18 +9,12 @@
   <link rel="stylesheet" href="assets/style.css?v=20261128-design">
   <script defer src="assets/finance.js"></script>
   <script defer src="data/banks.js"></script>
-  <script defer src="assets/app.js?v=20261128-ledger"></script>
-  <link rel="stylesheet" href="assets/scenery.css?v=vn1">
-  <script defer src="assets/scenery.js?v=vn1"></script>
+  <script defer src="assets/app.js?v=vn2"></script>
+  <link rel="stylesheet" href="assets/scenery.css?v=vn2">
+  <script defer src="assets/scenery.js?v=vn2"></script>
 </head>
 <body>
   <div class="scenery" aria-hidden="true"></div>
-  <div class="scene-controls" hidden>
-          <span class="scene-dots" aria-hidden="true"></span>
-          <a class="scene-caption" target="_blank" rel="noopener noreferrer"></a>
-          <button type="button" data-scene-play aria-label="Tạm dừng ảnh nền"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path class="pause-icon" d="M5 3h3.5v14H5zm6.5 0H15v14h-3.5z"/><path class="play-icon" d="M5 3v14l12-7z"/></svg></button>
-          <button type="button" data-scene-next aria-label="Đổi ảnh nền"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg></button>
-        </div>
   <aside class="sidebar">
     <a class="brand" href="#calculator"><span class="brand-mark" data-icon="logo"></span><span>DITECH</span></a>
     <div class="nav-label" data-t="workspace"></div>
@@ -38,7 +32,7 @@
       <span class="crumb"><span data-t="workspace"></span><span class="slash">/</span><strong id="where"></strong></span>
       <div class="top-actions">
         <button class="icon-button notice" id="notice-button" type="button" aria-controls="notice-panel" aria-expanded="false" data-icon="bell" data-label="alerts"></button>
-        <div class="language" role="group" aria-label="Language"><button type="button" data-lang="vi">VI</button><button type="button" data-lang="en">EN</button></div>
+        <div class="language" role="group" data-label="languageChoice"><button type="button" data-lang="vi">VI</button><button type="button" data-lang="en">EN</button></div>
         <aside id="notice-panel" class="notice-panel" hidden><h2 data-t="alerts"></h2><div id="notice-content" aria-live="polite"></div></aside>
       </div>
     </header>
@@ -48,20 +42,20 @@
         <div class="dashboard">
           <form id="calc-form" class="card config">
             <div class="heading-line"><div class="mini-icon" data-icon="sliders"></div><div><h2 data-t="depositSetup"></h2><p class="muted" data-t="depositSetupDesc"></p></div></div>
-            <div class="segmented" aria-label="Interest method"><button type="button" data-mode="simple" data-t="simple"></button><button type="button" data-mode="compound" data-t="compound"></button></div>
+            <div class="segmented" role="group" data-label="interestMethod"><button type="button" data-mode="simple" data-t="simple"></button><button type="button" data-mode="compound" data-t="compound"></button></div>
             <label><span data-t="principal"></span><span class="input-unit"><input id="principal" type="number" min="0" max="1000000000000000" step="any" required><select id="currency" data-label="currency"></select></span></label>
             <div class="grid two">
               <label><span data-t="annual"></span><span class="input-unit"><input id="rate" type="number" min="0" max="100" step="any" required><span>%</span></span></label>
               <label><span data-t="term"></span><span class="input-unit"><input id="term" type="number" min="1" max="600" step="1" value="12" required><span data-t="months"></span></span></label>
             </div>
-            <div class="chips" aria-label="Term shortcuts"><button type="button" data-term="3">3</button><button type="button" data-term="6">6</button><button type="button" data-term="12">12</button><button type="button" data-term="24">24</button><button type="button" data-term="36">36</button></div>
+            <div class="chips" role="group" data-label="termShortcuts"><button type="button" data-term="3">3</button><button type="button" data-term="6">6</button><button type="button" data-term="12">12</button><button type="button" data-term="24">24</button><button type="button" data-term="36">36</button></div>
             <div class="grid two">
               <label><span data-t="start"></span><input id="start" type="date" min="1900-01-01" max="2200-12-31" required></label>
               <label id="frequency-wrap"><span data-t="frequency"></span><select id="frequency"><option value="12" data-t="monthly"></option><option value="4" data-t="quarterly"></option><option value="2" data-t="semiannual"></option><option value="1" data-t="yearly"></option></select></label>
             </div>
             <details><summary data-t="advanced"></summary><div class="grid two">
               <label><span data-t="contribution"></span><input id="contribution" type="number" min="0" max="1000000000000000" step="any" value="0" required></label>
-              <label><span data-t="basis"></span><select id="basis"><option value="months" data-t="monthBasis"></option><option value="actual">Actual/365</option></select></label>
+              <label><span data-t="basis"></span><select id="basis"><option value="months" data-t="monthBasis"></option><option value="actual" data-t="actualBasis"></option></select></label>
             </div></details>
             <p id="calc-rate-source" class="fine"></p>
             <button class="primary full" type="submit"><span data-t="calculate"></span><i data-icon="arrow"></i></button>
@@ -125,7 +119,7 @@
           <label><span data-t="amount"></span><input id="fx-amount" type="number" min="0" max="1000000000000000" step="any" required></label>
           <div class="fx-grid"><label><span data-t="from"></span><select id="fx-from"></select></label><button id="fx-swap" class="secondary" type="button" data-icon="swap" data-label="swap"></button><label><span data-t="to"></span><select id="fx-to"></select></label></div>
           <button class="primary full" type="submit"><span data-t="convert"></span><i data-icon="arrow"></i></button>
-          <p class="muted fine"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates by ExchangeRate-API</a></p>
+          <p class="muted fine"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener" data-t="fxCredit"></a></p>
         </form><article class="balance-card"><div class="balance-top"><span data-t="conversion"></span><i data-icon="swap"></i></div><div class="goal-result" id="fx-result" aria-live="polite">—</div><p id="fx-rate"></p><div class="balance-stats"><div><span data-t="published"></span><strong id="fx-date">—</strong></div></div></article></div>
       </section>
       <section id="insights" class="page" hidden>
