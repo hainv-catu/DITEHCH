@@ -92,7 +92,7 @@ function link(url, text) {
 }
 function updateLanguage() {
   document.documentElement.lang = lang;
-  document.title = 'DITECH';
+  document.title = 'HAITECH';
   all('[data-t]').forEach(node => { node.textContent = T(node.dataset.t); });
   all('[data-label]').forEach(node => { node.setAttribute('aria-label', T(node.dataset.label)); node.title = T(node.dataset.label); });
   all('[data-lang]').forEach(node => node.setAttribute('aria-pressed', node.dataset.lang === lang));
