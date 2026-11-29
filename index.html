@@ -177,6 +177,23 @@ License-Reference: /usr/share/common-licenses/GPL-3
 html:lang(vi){font-family:"Ditech Sans",system-ui,sans-serif}
 html:lang(vi) .intro h1{font-family:"Ditech Serif",serif;font-weight:400;letter-spacing:normal;line-height:1.21}
 html:lang(vi) .intro .eyebrow{letter-spacing:.08em}
+    /* Blur the scenery beneath these surfaces while keeping their contents sharp. */
+    @supports ((backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px))) {
+      .card, .balance-card {
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+      }
+      .card { background-color: rgba(255, 254, 251, .89); }
+      .balance-card { background-color: rgba(18, 59, 47, .92); }
+      .table-scroll thead th { background-color: rgba(237, 242, 235, .88); }
+      .table-scroll tbody tr:nth-child(even) { background-color: rgba(234, 240, 232, .46); }
+      .table-scroll tbody tr:hover { background-color: rgba(228, 239, 226, .78); }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .card, .balance-card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+      .card { background-color: #fffefb; }
+      .balance-card { background-color: #123b2f; }
+    }
   </style>
 </head>
 <body>
