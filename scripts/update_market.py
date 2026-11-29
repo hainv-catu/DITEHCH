@@ -7,6 +7,7 @@ from html import unescape
 import json
 from pathlib import Path
 import re
+import subprocess
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -214,19 +215,55 @@ def record(dataset, bank_id, channel, terms, today, stamp, published):
             dataset['series'].append(series)
         points = {point['date']: point['rate'] for point in series['points']}
         points[today] = rate
-        series['points'] = [{'date': when, 'rate': points[when]} for when in sorted(points)[-366:]]
+        series['points'] = [{'date': when, 'rate': points[when]} for when in sorted(points)]
         rounds = series.setdefault('rounds', [])
         if not rounds or rounds[-1]['at'] != stamp:
             rounds.append({'at': stamp, 'rate': rate, 'published': published})
-            del rounds[:-96]
+
+
+
+def restore_history(dataset, repository):
+    """Recover observations from archived snapshots, without filling missing dates."""
+    marker = dataset.get('historyRecoveredThrough')
+    head = subprocess.check_output(['git', '-C', str(repository), 'rev-parse', 'HEAD'], text=True).strip()
+    if marker:
+        return
+    revision = head
+    commits = subprocess.check_output(
+        ['git', '-C', str(repository), 'log', '--reverse', '--format=%H', revision, '--', 'market.json'],
+        text=True).splitlines()
+    series = {(s['bank'], s['channel'], s['term']): s for s in dataset['series']}
+    points = {}
+    rounds = {}
+    for commit in commits:
+        snapshot = json.loads(subprocess.check_output(
+            ['git', '-C', str(repository), 'show', f'{commit}:market.json']))
+        for item in snapshot.get('series', []):
+            key = item['bank'], item['channel'], item['term']
+            series.setdefault(key, {'bank': key[0], 'channel': key[1], 'term': key[2]})
+            points.setdefault(key, {}).update((p['date'], p) for p in item['points'])
+            rounds.setdefault(key, {}).update((r['at'], r) for r in item.get('rounds', []))
+    for key, item in series.items():
+        daily = points.get(key, {})
+        daily.update((p['date'], p) for p in item.get('points', []))
+        sessions = rounds.get(key, {})
+        sessions.update((r['at'], r) for r in item.get('rounds', []))
+        item['points'] = [daily[day] for day in sorted(daily)]
+        item['rounds'] = [sessions[at] for at in sorted(sessions)]
+    dataset['series'] = list(series.values())
+    if not marker:
+        dataset['historyRecoveredThrough'] = head
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--previous', type=Path)
+    parser.add_argument('--history-repo', type=Path)
     args = parser.parse_args()
     previous = args.previous or ROOT / 'data/market.json'
     dataset = json.loads(previous.read_text(encoding='utf-8')) if previous.exists() else initial()
+    if args.history_repo:
+        restore_history(dataset, args.history_repo)
     now = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh'))
     today = now.date().isoformat()
     stamp = now.isoformat(timespec='seconds')
