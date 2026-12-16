@@ -569,21 +569,3 @@ if (location.protocol !== 'file:') {
   },60000);
 }
 
-;(()=>{
-const host=document.createElement('div'); document.body.append(host);
-const root=host.attachShadow({mode:'open'});
-root.innerHTML=`<style>:host{position:fixed;right:18px;bottom:18px;z-index:99999;font:14px system-ui;color:#172b3b}button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;background:#126c70;color:white;padding:12px}section{background:white;border:1px solid #ddd;border-radius:16px;box-shadow:0 8px 32px #0003;width:min(370px,calc(100vw - 66px));margin-bottom:8px;padding:14px}section[hidden]{display:none}#log{height:min(340px,40vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}form{display:flex;gap:6px}input{min-width:0;flex:1;padding:8px;border:1px solid #aaa;border-radius:8px}small{display:block;margin:8px 0;color:#555}</style><section><strong>HAITECH • Trợ lý tài chính</strong><small>${window.HAITECH_AI_ENDPOINT?'Gemini AI • có chế độ dự phòng':'Chế độ ngoại tuyến — chưa kết nối Gemini.'}</small><div id="log" role="log" aria-live="polite"></div><form><input aria-label="Câu hỏi" maxlength="2000" placeholder="Ví dụ: 100 triệu, 6%, 12 tháng" required><button>Gửi</button></form></section><button id="toggle" aria-expanded="true">💬 Ẩn / mở trợ lý AI</button>`;
-const panel=root.querySelector('section'); if(window.matchMedia('(max-width: 760px)').matches){panel.hidden=true;root.querySelector('#toggle').setAttribute('aria-expanded','false');} const log=root.querySelector('#log'), toggle=root.querySelector('#toggle'), input=root.querySelector('input');
-function add(who,msg){const p=document.createElement('p');p.textContent=who+': '+msg;log.append(p);log.scrollTop=log.scrollHeight;}
-toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)input.focus();};
-add('HAITECH','Xin chào! Tôi có thể tính lãi tiết kiệm đơn hoặc kép, giải thích rút trước hạn và hướng dẫn xem lãi suất.');
-root.querySelector('form').onsubmit=async e=>{e.preventDefault();const q=input.value.trim();if(!q)return;input.value='';add('Bạn',q);
-const endpoint=window.HAITECH_AI_ENDPOINT;
-if(endpoint){const button=root.querySelector('form button');button.disabled=true;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q}),signal:AbortSignal.timeout(25000)});const data=await response.json();if(!response.ok||typeof data.answer!=='string')throw new Error('AI unavailable');add('Gemini',data.answer);return;}catch{add('HAITECH','Gemini tạm thời không khả dụng; chuyển sang chế độ cơ bản.');}finally{button.disabled=false;}}
-const s=q.toLowerCase();const amount=s.match(/(\d+(?:[.,]\d+)?)\s*(tỷ|triệu|nghìn|đồng|vnd)/u), rate=s.match(/(\d+(?:[.,]\d+)?)\s*%/), term=s.match(/(\d+(?:[.,]\d+)?)\s*(tháng|năm)/u);const n=x=>Number(x.replace(',','.'));let a;
-if(amount&&rate&&term&&!s.includes('trước hạn')){const p=n(amount[1])*({'tỷ':1e9,'triệu':1e6,'nghìn':1e3,'đồng':1,'vnd':1}[amount[2]]),r=n(rate[1])/100,t=n(term[1])/(term[2]==='tháng'?12:1);const interest=s.includes('kép')?p*((1+r/12)**(12*t)-1):p*r*t;const fmt=v=>Math.round(v).toLocaleString('vi-VN')+' đ';a='Lãi ước tính: '+fmt(interest)+'. Tổng cuối kỳ: '+fmt(p+interest)+'. Giả định lãi suất năm cố định, '+(s.includes('kép')?'ghép lãi hàng tháng':'lãi đơn')+', chưa tính phí.';}
-else if(s.includes('trước hạn'))a='Rút trước hạn thường áp dụng lãi suất không kỳ hạn cho phần rút sớm, tùy điều khoản ngân hàng. Hãy sử dụng công cụ rút trước hạn trên HAITECH.';
-else if(s.includes('ngân hàng')||s.includes('lãi suất'))a='Bạn có thể xem bảng lãi suất ngân hàng trên HAITECH để so sánh theo kỳ hạn. Tôi chưa có kết nối dữ liệu trực tiếp trong cửa sổ chat.';
-else a='Hãy nhập số tiền, lãi suất năm và kỳ hạn, ví dụ: 100 triệu, 6%, 12 tháng. Thêm từ lãi kép nếu muốn ghép lãi hàng tháng.';
-add('HAITECH',a);};
-})();
