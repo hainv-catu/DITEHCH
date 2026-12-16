@@ -1,3 +1,4 @@
+;window.HAITECH_AI_ENDPOINT='https://haitech-ai.hainv25.workers.dev';
 ;(()=>{
 const host=document.createElement('div'); document.body.append(host);
 const root=host.attachShadow({mode:'open'});
