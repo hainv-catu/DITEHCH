@@ -1,0 +1,16 @@
+{
+  "name": "haitech-ai",
+  "main": "worker/gemini.js",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": true,
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "78421",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ]
+}
