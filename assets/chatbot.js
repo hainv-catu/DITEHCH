@@ -1,59 +1,84 @@
 ;window.HAITECH_AI_ENDPOINT='https://haitech-ai.hainv25.workers.dev';
 ;(()=>{
 
-const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
-function getAmount(s){
-  const m=s.match(/(\d+(?:[.,]\d+)?)\s*(ty|trieu|nghin|ngan|dong|vnd|tr\b)/u);
-  if(!m)return null;
-  return Number(m[1].replace(',','.'))*({ty:1e9,trieu:1e6,tr:1e6,nghin:1e3,ngan:1e3,dong:1,vnd:1}[m[2]]);
-}
-function rateAnswer(q,data,selection={}){
-  const s=norm(q);
-  if(!/(lai suat|ngan hang|tiet kiem.*cao|gui.*cao|mb bank|vietcombank|bidv|vcb)/.test(s)||/lai suat\s+(la gi|nghia la gi)|trai phieu|co phieu|lai suat vay|lai suat dieu hanh|cong thuc|cach tinh|truoc han/.test(s)||/\d\s*%/.test(s))return null;
-  const termMatch=s.match(/(\d+)\s*(thang|nam)\b/);
-  const term=termMatch?Number(termMatch[1])*(termMatch[2]==='nam'?12:1):Number(selection.term)||12;
-  const channel=/online|truc tuyen|qua app/.test(s)?'online':/tai quay|chi nhanh/.test(s)?'counter':selection.channel==='online'?'online':'counter';
-  const requested=getAmount(s);
-  const amount=requested>0?requested:Number(selection.amount)>0?Number(selection.amount):null;
-  const today=selection.today||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
-  const banks=Array.isArray(data?.banks)?data.banks:[];
-  const named=banks.filter(b=>{const name=norm(b.name);return s.includes(name)||new RegExp('(?:^|\\s)'+b.id+'(?:\\s|$|[?,.!])').test(s);});
-  const subset=named.length?named:banks;
-  const rows=subset.flatMap(bank=>{
-    const quote=bank.quotes?.[channel],rate=quote?.rates?.[term];
-    if(!Number.isFinite(rate))return [];
-    const age=(Date.parse(today)-Date.parse(quote.verified))/86400000;
-    const matches=(!quote.maxExclusive||amount!==null&&amount<quote.maxExclusive)&&(!quote.minInclusive||amount!==null&&amount>=quote.minInclusive);
-    return [{bank,quote,rate,fresh:!quote.archived&&age>=0&&age<=7,matches}];
-  }).sort((a,b)=>b.rate-a.rate);
-  const caption=term+' tháng, '+(channel==='online'?'gửi online':'gửi tại quầy')+(amount?' · '+amount.toLocaleString('vi-VN')+' đ':' · chưa nhập số tiền');
-  if(!rows.length)return 'Bảng HAITECH chưa có mức phù hợp cho '+caption+'. Hãy chọn kỳ hạn/kênh khác và kiểm tra tại nguồn ngân hàng.';
-  const eligible=rows.filter(r=>r.fresh&&r.matches&&amount!==null);
-  const lines=rows.map(r=>r.bank.name+': '+r.rate.toLocaleString('vi-VN',{maximumFractionDigits:2})+'%/năm; đối chiếu '+(r.quote.verified||'chưa rõ')+(r.fresh?'':' (dữ liệu cũ/chưa xác minh gần đây)')+(r.matches?'':' (chưa xác nhận phù hợp số tiền)')+'\nNguồn: '+(r.quote.source||r.bank.url||'bảng HAITECH'));
-  const summary=eligible.length>=2?'Trong các mức đủ điều kiện đối chiếu, khoảng '+eligible.at(-1).rate.toLocaleString('vi-VN')+'–'+eligible[0].rate.toLocaleString('vi-VN')+'%/năm. Mức cao hay thấp còn tùy kỳ hạn, điều kiện và mốc so sánh.':'Chưa đủ ít nhất 2 mức đã đối chiếu trong 7 ngày và phù hợp số tiền để kết luận lãi suất hôm nay cao hay thấp.';
-  return 'Dữ liệu bảng HAITECH ('+caption+'):\n'+lines.join('\n\n')+'\n\n'+summary+'\nĐây là thông tin tham khảo, không phải báo giá trực tiếp hiện tại của ngân hàng.';
-}
-function currentRateAnswer(q){
-  const data=typeof liveData!=='undefined'?liveData:window.bankData;
-  return rateAnswer(q,data,{term:document.getElementById('bank-term')?.value,channel:document.getElementById('bank-channel')?.value,amount:document.getElementById('bank-amount')?.valueAsNumber});
-}
 
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/\s+/g,' ').trim();
+const aliases={mb:['mb','mbbank','mb bank','quan doi'],vcb:['vcb','vietcombank','ngoai thuong'],bidv:['bidv'],acb:['acb','a chau'],tcb:['tcb','techcombank'],vpb:['vpb','vpbank'],stb:['stb','sacombank']};
+const words=(s,term)=>(' '+s.replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+term+' ');
+function getAmount(s){const m=norm(s).match(/(\d+(?:[.,]\d+)?)\s*(ty|trieu|tr|nghin|ngan|dong|vnd)\b/u);return m?Number(m[1].replace(',','.'))*({ty:1e9,trieu:1e6,tr:1e6,nghin:1e3,ngan:1e3,dong:1,vnd:1}[m[2]]):null;}
+function getTerm(s){const m=norm(s).match(/(\d+)\s*(thang|nam)\b/);return m?Number(m[1])*(m[2]==='nam'?12:1):null;}
+function parseRate(q,previous=null){
+ const s=norm(q),ids=Object.keys(aliases).filter(id=>aliases[id].some(a=>words(s,a)));
+ const term=getTerm(s),amount=getAmount(s),channel=/online|truc tuyen|qua app/.test(s)?'online':/tai quay|chi nhanh/.test(s)?'counter':null;
+ const excluded=/lai (don|kep)|cong thuc|truoc han|lai suat (la gi|nghia la gi|vay|dieu hanh)|trai phieu|co phieu|lai vay|fed|vay tien|vay mua|la gi|giai thich/.test(s)||/\d\s*%/.test(s);
+ if(excluded)return null;
+ const explicit=/lai suat|lai ngan hang|lai tiet kiem|tiet kiem.*cao|gui.*cao|ngan hang nao|so sanh.*lai/.test(s)||ids.length>0&&(/(?:^| )lai(?: |$)|bao nhieu|cao|thap|tiet kiem|gui|hom nay|nay|ky han|so sanh/.test(s)||s.split(' ').length<=2);
+ const follow=previous&&(/^(dua|cho|liet ke|hien thi|gui|xem|noi|bao|tiep|con|the|vay|thi|co|ok|uh|roi)\b/.test(s)||term!==null||amount!==null||channel!==null||ids.length>0||/cao (k|khong)|bao nhieu|chi tiet/.test(s));
+ if(!explicit&&!follow)return null;
+ const inherit=Boolean(previous&&(follow||(!ids.length&&(term||channel||amount)))&&!/ngan hang nao|tat ca|cac ngan hang/.test(s));
+ return {ids:ids.length?ids:inherit?previous.ids:[],term:term??(inherit?previous.term:null),channel:channel??(inherit?previous.channel:null),amount:amount??(inherit?previous.amount:null),compare:/cao|thap|so sanh|tot nhat/.test(s)||(inherit&&previous.compare)||false};
+}
+function renderRates(query,data,options={}){
+ const banks=Array.isArray(data?.banks)?data.banks:[];
+ const today=options.today||new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'});
+ const amount=query.amount??(Number(options.amount)>0?Number(options.amount):null);
+ const isNamed=query.ids.length>0,chosen=isNamed?banks.filter(b=>query.ids.includes(b.id)):banks;
+ if(!chosen.length)return 'Chưa có biểu lãi suất phù hợp trong dữ liệu HAITECH. Hãy xác nhận tên ngân hàng hoặc thử ngân hàng khác.';
+ const fmt=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:2});
+ const channelName=c=>c==='online'?'Online':'Tại quầy';
+ const termsExplicit=query.term!==null;
+ const term=query.term??(isNamed?null:(Number(options.term)||12));
+ const fixedChannel=query.channel??(isNamed?null:(options.channel==='counter'?'counter':'online'));
+ const groups=[];
+ for(const bank of chosen){
+  for(const [channel,quote] of Object.entries(bank.quotes||{})){
+   if(fixedChannel&&channel!==fixedChannel)continue;
+   const available=Object.entries(quote.rates||{}).filter(([m,r])=>Number.isFinite(r)&&(!term||Number(m)===term)).sort((a,b)=>Number(a[0])-Number(b[0]));
+   if(!available.length)continue;
+   const age=(Date.parse(today)-Date.parse(quote.verified))/86400000;
+   const fresh=!quote.archived&&age>=0&&age<=7;
+   const tierOk=amount!==null&&(!quote.maxExclusive||amount<quote.maxExclusive)&&(!quote.minInclusive||amount>=quote.minInclusive);
+   groups.push({bank,channel,quote,available,fresh,tierOk});
+  }
+ }
+ if(!groups.length)return 'HAITECH chưa có mức lãi của '+(isNamed?chosen.map(b=>b.name).join(', '):'các ngân hàng')+' cho '+(term?term+' tháng':'kỳ hạn đã chọn')+(fixedChannel?' – '+channelName(fixedChannel):'')+'. Hãy thử kênh hoặc kỳ hạn khác; tôi không tự chuyển sang một sản phẩm khác.';
+ const header=(isNamed?chosen.map(b=>b.name).join(', '):'Các ngân hàng')+' – '+(term?term+' tháng':'các kỳ hạn có dữ liệu')+(fixedChannel?' • '+channelName(fixedChannel):'')+'.';
+ const lines=groups.map(g=>g.bank.name+' • '+channelName(g.channel)+'\n'+g.available.map(([m,r])=>m+' tháng: '+fmt(r)+'%/năm').join(' | ')+'\n'+(g.quote.label?.[0]||'')+'\nĐối chiếu: '+(g.quote.verified||'không rõ')+(!g.fresh?' (dữ liệu cũ, chưa xác minh lại)':'')+(amount!==null&&!g.tierOk?' • Không phù hợp số tiền đã nhập':'')+'\nNguồn: '+(g.quote.source||g.bank.url||'HAITECH'));
+ let note='Mức lãi suất thực tế còn tùy điều kiện sản phẩm và thời điểm gửi.';
+ if(groups.some(g=>!g.fresh))note='Có dữ liệu chưa được xác minh trong 7 ngày gần nhất; không thể khẳng định đây là lãi suất hôm nay.';
+ if(query.compare&&isNamed)note+=' Chưa thể kết luận ngân hàng này cao hay thấp nếu không đối chiếu cùng kỳ hạn, kênh gửi và số tiền.';
+ if(query.compare&&!isNamed){const fresh=groups.filter(g=>g.fresh&&g.tierOk&&g.available.length===1);if(fresh.length>=2&&term&&fixedChannel){const rates=fresh.map(g=>g.available[0][1]);note+=' Trong các biểu đủ điều kiện đối chiếu: '+fmt(Math.min(...rates))+'–'+fmt(Math.max(...rates))+'%/năm.';}else note+=' Chưa đủ dữ liệu mới và cùng điều kiện để kết luận mức cao/thấp.';}
+ if(amount===null)note+=' Anh gửi bao nhiêu tiền'+(!term?' và kỳ hạn nào':'')+' để tôi so sánh hoặc tính lãi sát hơn?';
+ return header+'\n\n'+lines.join('\n\n')+'\n\n'+note;
+}
+function calcReply(q){const s=norm(q),p=getAmount(s),rm=s.match(/(\d+(?:[.,]\d+)?)\s*%/),tm=s.match(/(\d+(?:[.,]\d+)?)\s*(thang|nam)\b/);if(!p||!rm||!tm||/truoc han|vay/.test(s))return null;const r=Number(rm[1].replace(',','.'))/100,t=Number(tm[1].replace(',','.'))/(tm[2]==='thang'?12:1);if(r<0||r>1||t<=0||t>50)return 'Vui lòng kiểm tra lại lãi suất hoặc kỳ hạn.';const compound=s.includes('kep'),interest=compound?p*((1+r/12)**(12*t)-1):p*r*t;const money=v=>Math.round(v).toLocaleString('vi-VN')+' đ';return 'Tiền lãi ước tính: '+money(interest)+'\nTổng cuối kỳ: '+money(p+interest)+'\nGiả định lãi suất năm cố định, '+(compound?'nhập lãi hằng tháng':'lãi đơn')+', chưa tính phí.';}
 const host=document.createElement('div'); document.body.append(host);
 const root=host.attachShadow({mode:'open'});
-root.innerHTML=`<style>:host{position:fixed;right:18px;bottom:18px;z-index:99999;font:14px system-ui;color:#172b3b}button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;background:#126c70;color:white;padding:12px}section{background:white;border:1px solid #ddd;border-radius:16px;box-shadow:0 8px 32px #0003;width:min(370px,calc(100vw - 66px));margin-bottom:8px;padding:14px}section[hidden]{display:none}#log{height:min(340px,40vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}form{display:flex;gap:6px}input{min-width:0;flex:1;padding:8px;border:1px solid #aaa;border-radius:8px}small{display:block;margin:8px 0;color:#555}</style><section><strong>HAITECH • Trợ lý tài chính</strong><small>${window.HAITECH_AI_ENDPOINT?'Workers AI • có dữ liệu dự phòng':'Chế độ dữ liệu nội bộ'}</small><div id="log" role="log" aria-live="polite"></div><form><input aria-label="Câu hỏi" maxlength="2000" placeholder="Ví dụ: 100 triệu, 6%, 12 tháng" required><button>Gửi</button></form></section><button id="toggle" aria-expanded="true">💬 Ẩn / mở trợ lý AI</button>`;
+root.innerHTML=`<style>:host{position:fixed;right:18px;bottom:18px;z-index:99999;font:14px system-ui;color:#172b3b}button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;background:#126c70;color:white;padding:12px}section{background:white;border:1px solid #ddd;border-radius:16px;box-shadow:0 8px 32px #0003;width:min(370px,calc(100vw - 66px));margin-bottom:8px;padding:14px}section[hidden]{display:none}#log{height:min(340px,40vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}form{display:flex;gap:6px}input{min-width:0;flex:1;padding:8px;border:1px solid #aaa;border-radius:8px}small{display:block;margin:8px 0;color:#555}</style><section><strong>HAITECH • Trợ lý tài chính</strong><small>${window.HAITECH_AI_ENDPOINT?'AI hội thoại • kết nối dữ liệu HAITECH':'Chế độ dữ liệu nội bộ'}</small><div id="log" role="log" aria-live="polite"></div><form><input aria-label="Câu hỏi" maxlength="2000" placeholder="Ví dụ: 100 triệu, 6%, 12 tháng" required><button>Gửi</button></form></section><button id="toggle" aria-expanded="true">💬 Ẩn / mở trợ lý AI</button>`;
 const panel=root.querySelector('section'); if(window.matchMedia('(max-width: 760px)').matches){panel.hidden=true;root.querySelector('#toggle').setAttribute('aria-expanded','false');} const log=root.querySelector('#log'), toggle=root.querySelector('#toggle'), input=root.querySelector('input');
 function add(who,msg){const p=document.createElement('p');p.textContent=who+': '+msg;log.append(p);log.scrollTop=log.scrollHeight;}
 toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)input.focus();};
-add('HAITECH','Xin chào! Tôi có thể tính lãi tiết kiệm đơn hoặc kép, giải thích rút trước hạn và tra cứu bảng lãi suất HAITECH có ghi nguồn và ngày đối chiếu.');
-root.querySelector('form').onsubmit=async e=>{e.preventDefault();const q=input.value.trim();if(!q)return;input.value='';add('Bạn',q);
-const basic=norm(q);const hasInputs=Boolean(getAmount(basic)&&/\d+(?:[.,]\d+)?\s*%/.test(basic)&&/\d+(?:[.,]\d+)?\s*(thang|nam)/.test(basic));
-const direct=currentRateAnswer(q);if(direct){add('HAITECH • Dữ liệu',direct);return;}
-const endpoint=window.HAITECH_AI_ENDPOINT;
-if(endpoint&&!hasInputs){const button=root.querySelector('form button');button.disabled=true;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q}),signal:AbortSignal.timeout(25000)});const data=await response.json();if(!response.ok||typeof data.answer!=='string')throw new Error('AI unavailable');add('HAITECH AI',data.answer);return;}catch{add('HAITECH','AI tạm thời không khả dụng hoặc đã hết hạn mức; chuyển sang chế độ dữ liệu nội bộ.');}finally{button.disabled=false;}}
-const s=norm(q);const principal=getAmount(s),rate=s.match(/(\d+(?:[.,]\d+)?)\s*%/),term=s.match(/(\d+(?:[.,]\d+)?)\s*(thang|nam)/u);const n=x=>Number(x.replace(',','.'));let a;
-if(principal>0&&rate&&term&&!s.includes('truoc han')){const p=principal,r=n(rate[1])/100,t=n(term[1])/(term[2]==='thang'?12:1);const interest=s.includes('kep')?p*((1+r/12)**(12*t)-1):p*r*t;const fmt=v=>Math.round(v).toLocaleString('vi-VN')+' đ';a=Number.isFinite(interest)&&r>=0&&r<=1&&t>0&&t<=50?'Lãi ước tính: '+fmt(interest)+'. Tổng cuối kỳ: '+fmt(p+interest)+'. Giả định lãi suất năm cố định, '+(s.includes('kep')?'ghép lãi hàng tháng':'lãi đơn')+', chưa tính phí.':'Vui lòng nhập kỳ hạn từ 0 đến 50 năm, lãi suất 0–100%/năm.';}
-else if(s.includes('truoc han'))a='Rút trước hạn thường áp dụng lãi suất không kỳ hạn cho phần rút sớm, tùy điều khoản ngân hàng. Hãy sử dụng công cụ rút trước hạn trên HAITECH.';
-else if(s.includes('ngan hang')||s.includes('lai suat'))a='Bạn có thể xem bảng lãi suất ngân hàng trên HAITECH để so sánh theo kỳ hạn. Hãy nêu ngân hàng, kỳ hạn và số tiền gửi để đối chiếu đúng điều kiện.';
-else a='Hãy nhập số tiền, lãi suất năm và kỳ hạn, ví dụ: 100 triệu, 6%, 12 tháng. Thêm từ lãi kép nếu muốn ghép lãi hàng tháng.';
-add('HAITECH',a);};
+add('HAITECH','Chào anh! Tôi có thể tra cứu lãi suất từng ngân hàng, tính tiền lãi và giải thích tài chính. Hỏi tự nhiên nhé, ví dụ: Nay lãi MB cao không?');
+
+const history=[];let lastRate=null,busy=false;
+const form=root.querySelector('form'),send=form.querySelector('button'),status=root.querySelector('small');
+const selection=()=>({term:document.getElementById('bank-term')?.value,channel:document.getElementById('bank-channel')?.value,amount:document.getElementById('bank-amount')?.valueAsNumber});
+function remember(role,content){history.push({role,content});if(history.length>12)history.splice(0,history.length-12);}
+function reply(who,answer){add(who,answer);remember('assistant',answer);}
+async function localData(){try{const response=await fetch('data/market.json',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(response.ok){const data=await response.json();if(Array.isArray(data.banks))return data;}}catch{}return typeof liveData!=='undefined'?liveData:window.bankData;}
+form.onsubmit=async e=>{
+ e.preventDefault();if(busy)return;const q=input.value.trim();if(!q)return;
+ const previous=history.slice(-8);remember('user',q);input.value='';add('Bạn',q);
+ const calc=calcReply(q);if(calc){reply('HAITECH • Máy tính',calc);return;}
+ const rateQuery=parseRate(q,lastRate);if(rateQuery)lastRate=rateQuery;
+ busy=true;send.disabled=true;status.textContent='HAITECH AI đang xử lý…';
+ try{
+ const response=await fetch(window.HAITECH_AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,history:previous.map(t=>({role:t.role,content:t.content.slice(0,700)})),selection:selection()}),signal:AbortSignal.timeout(35000)});
+ const data=await response.json();if(!response.ok||typeof data.answer!=='string'||!data.answer.trim())throw new Error('AI unavailable');
+ reply(data.provider==='HAITECH market data'?'HAITECH • Dữ liệu':data.provider==='HAITECH calculator'?'HAITECH • Máy tính':'HAITECH AI',data.answer);
+ }catch{
+ if(rateQuery){reply('HAITECH • Dữ liệu',renderRates(rateQuery,await localData(),selection()));}
+ else{reply('HAITECH','AI tạm thời không khả dụng hoặc đã hết hạn mức miễn phí. Tôi vẫn có thể tra cứu bảng lãi suất và tính tiền lãi.');}
+ }finally{busy=false;send.disabled=false;status.textContent='AI hội thoại • kết nối dữ liệu HAITECH';input.focus();}
+};
 })();
