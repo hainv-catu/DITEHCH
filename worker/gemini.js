@@ -1,29 +1,32 @@
-// Deploy as a Cloudflare Worker. Set GEMINI_API_KEY and GEMINI_MODEL as environment bindings.
-function getSecret(env,name) { return env[name] || ""; }
-function getApiKey(env) { return getSecret(env,"GOOGLE_API_KEY") || getSecret(env,"GEMINI_API_KEY"); }
-function getAIClient(env) { const apiKey=getApiKey(env); return apiKey ? {apiKey,model:getSecret(env,"GEMINI_MODEL")} : null; }
-const origin = "https://hainv-catu.github.io";
+// HAITECH: Cloudflare Workers AI on the Workers Free plan.
+const ORIGIN = 'https://hainv-catu.github.io';
+const MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
 export default {
- async fetch(request, env) {
-  const headers = {"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Content-Type":"application/json","Vary":"Origin"};
-  const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
-  if(request.headers.get("Origin")!==origin) return reply({error:"Forbidden"},403);
-  if(request.method==="OPTIONS") return new Response(null,{status:204,headers});
-  if(request.method!=="POST") return reply({error:"Method not allowed"},405);
-  const client=getAIClient(env);
-  if(!client || !client.model || !env.RATE_LIMITER) return reply({error:"Backend not configured"},503);
-  try {
-   const limit=await env.RATE_LIMITER.limit({key:request.headers.get("CF-Connecting-IP")||"unknown"});
-   if(!limit.success) return reply({error:"Vui lòng thử lại sau."},429);
-   const raw=await request.text();
-   if(raw.length>12000) return reply({error:"Request too large"},413);
-   const {message}=JSON.parse(raw);
-   if(typeof message!=="string"||!message.trim()||message.length>2000) return reply({error:"Invalid message"},400);
-   const result=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(client.model)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":client.apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:"Bạn là trợ lý HAITECH. Trả lời tiếng Việt, giải thích tài chính và tiết kiệm, không bịa lãi suất hiện hành, nêu giả định khi tính toán, không bảo đảm lợi nhuận."}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{maxOutputTokens:800}})});
-   if(!result.ok) return reply({error:"Dịch vụ AI tạm thời không khả dụng."},502);
-   const data=await result.json();
-   const answer=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("");
-   return answer?reply({answer}):reply({error:"Không có câu trả lời."},502);
-  } catch {return reply({error:"Không xử lý được yêu cầu."},400);}
- }
+  async fetch(request, env) {
+    const headers = {'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Content-Type':'application/json','Vary':'Origin','Cache-Control':'no-store'};
+    const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
+    if(request.headers.get('Origin')!==ORIGIN) return reply({error:'Forbidden'},403);
+    if(request.method==='OPTIONS') return new Response(null,{status:204,headers});
+    if(request.method!=='POST') return reply({error:'Method not allowed'},405);
+    if(!env.AI||!env.RATE_LIMITER) return reply({error:'Backend not configured'},503);
+    let body;
+    try {
+      const raw=await request.text();
+      if(raw.length>12000) return reply({error:'Request too large'},413);
+      body=JSON.parse(raw);
+    } catch {return reply({error:'Invalid JSON'},400);}
+    const message=body?.message;
+    if(typeof message!=='string'||!message.trim()||message.length>2000) return reply({error:'Invalid message'},400);
+    try {
+      const limit=await env.RATE_LIMITER.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});
+      if(!limit.success) return reply({error:'Vui lòng thử lại sau.'},429);
+      const result=await env.AI.run(MODEL,{messages:[{role:'system',content:'Bạn là trợ lý tài chính HAITECH. Luôn trả lời bằng tiếng Việt rõ ràng và ngắn gọn. Giải thích kiến thức tài chính, tính lãi tiết kiệm theo giả định. Không bịa lãi suất hiện hành, không bảo đảm lợi nhuận, không tự nhận là cố vấn đầu tư. Nếu hỏi lãi suất hiện tại, hướng dẫn xem bảng lãi suất HAITECH có nguồn và ngày đối chiếu.'},{role:'user',content:message}],max_tokens:400,temperature:0.2});
+      const answer=typeof result?.response==='string'?result.response.trim():'';
+      return answer?reply({answer,provider:'Cloudflare Workers AI'}):reply({error:'Không có câu trả lời.'},502);
+    } catch(error) {
+      const code=String(error?.code||'UNKNOWN').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40);
+      console.warn('Workers AI request failed',code);
+      return reply({error:'AI tạm thời không khả dụng hoặc đã hết hạn mức miễn phí.'},503);
+    }
+  }
 };
